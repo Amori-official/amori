@@ -71,6 +71,14 @@ export default function CompProductCard({ product, comingSoon }: Props) {
           />
         )}
 
+        {/* 비공개(미게시) 뱃지 — RLS상 관리자에게만 조회되는 상품. 쇼핑몰 미노출 상태를
+            한눈에 구분하도록 좌상단에 표시한다. (undefined인 mock 상품에는 안 뜸) */}
+        {product.isPublished === false && (
+          <div className="absolute top-0 left-0 z-10 bg-brand-black/85 text-white text-[10px] tracking-[0.2em] px-2 py-1">
+            비공개
+          </div>
+        )}
+
         {/* SOLD OUT 오버레이 */}
         {isSoldOut && (
           <div className="absolute inset-0 bg-white/60 flex items-center justify-center">

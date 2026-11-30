@@ -43,6 +43,8 @@ export interface Product {
   category: string;
   stock: number;
   isComingSoon?: boolean;
+  /** 쇼핑몰 공개 여부. RLS상 미공개 상품은 관리자에게만 조회되므로, 카드에서 '비공개' 뱃지 표시용. */
+  isPublished?: boolean;
   material?: string;
   sizeGuide?: string;
   careInstructions?: string;

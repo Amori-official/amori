@@ -145,10 +145,18 @@ function ResetPassword() {
     return (
       <div className="space-y-3">
         <div className="border border-brand-border bg-brand-gray-light px-4 py-4 text-[14px] leading-6">
-          <b>{email}</b> 주소로 비밀번호 재설정 메일을 보냈어요.
-          <p className="text-[13px] text-brand-gray-mid mt-2">
-            메일의 링크를 <b>같은 브라우저에서</b> 열어 새 비밀번호를 설정해주세요. (메일이 안 보이면
-            스팸함도 확인해주세요)
+          <b>{email}</b> 주소로 비밀번호 재설정 메일이 전송되었습니다.
+          <ul className="text-[13px] text-brand-gray-mid mt-2 list-disc pl-4 space-y-0.5">
+            <li>
+              메일이 보이지 않으면 <b>스팸·광고 메일함</b> 확인해주세요.
+            </li>
+            <li>가입 이메일 주소가 맞는지 확인해주세요.</li>
+            <li>
+              이메일 주소를 분실했다면 위 <b>&apos;이메일 찾기&apos;</b>를 이용해주세요.
+            </li>
+          </ul>
+          <p className="text-[12px] text-brand-gray-mid mt-2">
+            메일의 링크는 <b>같은 브라우저에서</b> 열어주세요.
           </p>
         </div>
         <button
