@@ -206,3 +206,30 @@ export async function getKakaoOAuthUrl(): Promise<{
     return { error: GENERIC_AUTH_ERROR };
   }
 }
+
+// ── 구글 OAuth — URL 반환 (클라이언트에서 redirect) ───────────
+// 구글은 기본으로 이메일·프로필을 제공하므로 별도 스코프/검수가 필요 없다.
+export async function getGoogleOAuthUrl(): Promise<{
+  url?: string;
+  error?: string;
+}> {
+  if (!isSupabaseConfigured()) return { error: NOT_CONFIGURED_ERROR };
+
+  try {
+    const supabase = createActionClient();
+
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL}/auth/callback`,
+        skipBrowserRedirect: true,
+      },
+    });
+
+    if (error) return { error: toKoreanError(error.message) };
+    return { url: data.url };
+  } catch (error) {
+    logSupabaseError("getGoogleOAuthUrl", error);
+    return { error: GENERIC_AUTH_ERROR };
+  }
+}
