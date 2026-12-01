@@ -123,6 +123,7 @@ function mapRow(row: Record<string, unknown>): Product {
     stock: Number(row.stock ?? 0),
     isComingSoon: Boolean(row.is_coming_soon),
     isPublished: Boolean(row.is_published),
+    alwaysOnSale: Boolean(row.always_on_sale),
     material: row.material ? String(row.material) : undefined,
     sizeGuide: row.size_guide ? String(row.size_guide) : undefined,
     careInstructions: row.care_instructions ? String(row.care_instructions) : undefined,

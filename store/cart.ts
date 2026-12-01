@@ -32,11 +32,12 @@ interface CartStore {
 const isSameLine = (i: CartItem, productId: string, selectedColor?: string, selectedSize?: string) =>
   i.product.id === productId && i.selectedColor === selectedColor && i.selectedSize === selectedSize;
 
-// 세일 반영 단가(표시용). 세일 활성이면 할인율(%)을 각 라인 단가에 적용.
+// 세일 반영 단가(표시용). (전역 세일 활성 OR 상품 상시 세일)이면 할인율(%)을 각 라인 단가에 적용.
 // 실제 결제액은 서버 create_order가 동일 규칙(round(단가×(100-%)/100))으로 재계산.
 export function cartLineUnitPrice(item: CartItem, saleActive: boolean): number {
   const pct = item.product.salePercent;
-  if (saleActive && pct != null && pct > 0 && pct <= 100) {
+  const applies = saleActive || item.product.alwaysOnSale === true;
+  if (applies && pct != null && pct > 0 && pct <= 100) {
     const p = Math.round((item.unitPrice * (100 - pct)) / 100);
     if (p < item.unitPrice) return p;
   }

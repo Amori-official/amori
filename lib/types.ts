@@ -33,6 +33,8 @@ export interface Product {
   price: number;
   /** 상품별 세일 할인율(%). 세일 기간(site_settings)에 활성이면 각 옵션 가격에 적용. null/0이면 세일 제외 */
   salePercent?: number | null;
+  /** 상시 세일. true면 전역 세일 토글과 무관하게 salePercent가 상시 적용된다(할인 뱃지+취소선). 전역 세일과 달리 쿠폰은 계속 사용 가능(067) */
+  alwaysOnSale?: boolean;
   imageUrl: string | null;
   images: string[];
   colors?: ProductColor[];

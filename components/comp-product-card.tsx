@@ -27,7 +27,8 @@ export default function CompProductCard({ product, comingSoon }: Props) {
   const isSized = !!product.sizes && product.sizes.length > 0;
   const basePrice = isSized ? Math.min(...product.sizes!.map((s) => s.price)) : product.price;
   const priceSuffix = isSized ? "~" : "";
-  const sale = effectivePrice(basePrice, product.salePercent, saleActive);
+  // 상시 세일(alwaysOnSale) 상품은 전역 토글과 무관하게 세일가로 표시(쿠폰은 유지).
+  const sale = effectivePrice(basePrice, product.salePercent, saleActive || !!product.alwaysOnSale);
   const salePct = sale.onSale ? Math.round((1 - sale.price / sale.original) * 100) : 0;
 
   const displayImage = hoveredImage ?? CARD_DEFAULT_IMAGE[product.slug] ?? product.imageUrl;

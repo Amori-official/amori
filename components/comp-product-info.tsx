@@ -85,7 +85,8 @@ export default function CompProductInfo({ product, initialColor, giftBox, taglin
     ? (product.sizes?.find((s) => s.name === selectedSize)?.price ?? product.price)
     : product.price;
   const { active: saleActive, label: saleLabel } = useSale();
-  const sale = effectivePrice(displayPrice, product.salePercent, saleActive);
+  // 상시 세일(alwaysOnSale) 상품은 전역 토글과 무관하게 세일가로 표시(쿠폰은 유지).
+  const sale = effectivePrice(displayPrice, product.salePercent, saleActive || !!product.alwaysOnSale);
 
   // 옵션이 "종류 · 색상" 조합(세컨드 등)이면 2단(종류→색상)으로 나눠 보여준다.
   const comboOptions =

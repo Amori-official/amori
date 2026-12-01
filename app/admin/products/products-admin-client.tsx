@@ -9,6 +9,7 @@ import {
   setProductStock,
   setProductCategory,
   setProductSalePercent,
+  setProductAlwaysOnSale,
   setProductComingSoon,
   deleteProduct,
   type AdminProduct,
@@ -127,6 +128,9 @@ export default function ProductsAdminClient({ products }: { products: AdminProdu
                         {Math.round((p.price * (100 - p.salePercent)) / 100).toLocaleString("ko-KR")})
                       </span>
                     )}
+                    {p.alwaysOnSale && (
+                      <span className="text-[11px] text-red-600 font-medium">{" "}· 상시세일</span>
+                    )}
                     {" "}· 재고 {p.stock.toLocaleString("ko-KR")} · /{p.slug}
                   </p>
                 </div>
@@ -237,6 +241,7 @@ function InventoryEditor({
   const [salePercentInput, setSalePercentInput] = useState(
     product.salePercent != null && product.salePercent > 0 ? String(product.salePercent) : ""
   );
+  const [alwaysOnSale, setAlwaysOnSale] = useState(product.alwaysOnSale);
   const [pending, startTransition] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -245,7 +250,8 @@ function InventoryEditor({
   const categoryChanged = category.trim() !== (product.category ?? "");
   const salePercentParsed = salePercentInput.trim() === "" ? null : Number(salePercentInput);
   const salePercentChanged = salePercentParsed !== (product.salePercent ?? null);
-  const dirty = stockChanged || categoryChanged || salePercentChanged;
+  const alwaysOnSaleChanged = alwaysOnSale !== product.alwaysOnSale;
+  const dirty = stockChanged || categoryChanged || salePercentChanged || alwaysOnSaleChanged;
 
   const save = () => {
     setErr(null);
@@ -267,6 +273,13 @@ function InventoryEditor({
       }
       if (salePercentChanged) {
         const res = await setProductSalePercent(product.id, salePercentParsed);
+        if (res.error) {
+          setErr(res.error);
+          return;
+        }
+      }
+      if (alwaysOnSaleChanged) {
+        const res = await setProductAlwaysOnSale(product.id, alwaysOnSale);
         if (res.error) {
           setErr(res.error);
           return;
@@ -310,6 +323,18 @@ function InventoryEditor({
           />
         </label>
         <label className="flex flex-col gap-1">
+          <span className="text-[12px] tracking-widest text-brand-gray-mid">상시 세일</span>
+          <span className="flex h-9 items-center gap-1.5">
+            <input
+              type="checkbox"
+              checked={alwaysOnSale}
+              onChange={(e) => setAlwaysOnSale(e.target.checked)}
+              className="h-4 w-4 accent-brand-black"
+            />
+            <span className="text-[13px] text-brand-black">항상 할인 적용</span>
+          </span>
+        </label>
+        <label className="flex flex-col gap-1">
           <span className="text-[12px] tracking-widest text-brand-gray-mid">카테고리</span>
           <input
             list="admin-category-options"
@@ -337,8 +362,10 @@ function InventoryEditor({
       </div>
       <p className="text-[12px] text-brand-gray-mid mt-2">
         재고를 0으로 두면 상품이 &lsquo;품절&rsquo;로 표시됩니다. 세일 할인율(%)은 비우면 세일 제외,
-        입력하면 세일 기간(콘텐츠 관리에서 설정)에 각 옵션 가격에서 그 비율만큼 할인됩니다. (예: 10 → 10%
-        할인, 사이즈별 가격이 달라도 각각 적용)
+        입력하면 각 옵션 가격에서 그 비율만큼 할인됩니다. (예: 10 → 10% 할인, 사이즈별 가격이 달라도 각각 적용)
+        {" "}평소에는 세일 기간(콘텐츠 관리에서 설정)에만 적용되지만, <b>&lsquo;상시 세일&rsquo;</b>을 켜면 세일 기간과
+        무관하게 이 상품만 항상 할인가로 노출됩니다. 전역 세일과 달리 <b>쿠폰도 함께 사용</b>할 수 있어 재고 소진
+        세일에 적합합니다. (재고 0이 되면 자동 품절)
       </p>
     </div>
   );

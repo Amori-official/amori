@@ -29,6 +29,7 @@ export interface AdminProduct {
   category: string | null;
   price: number;
   salePercent: number | null;
+  alwaysOnSale: boolean;
   stock: number;
   isPublished: boolean;
   isComingSoon: boolean;
@@ -214,7 +215,7 @@ export async function getAdminProducts(): Promise<AdminProduct[]> {
     const { data, error } = await supabase
       .from("products")
       .select(
-        "id, slug, name, name_ko, category, price, sale_percent, stock, is_published, is_coming_soon, sale_status, product_variants(id, color_name, option_name, is_active, display_order, stock)"
+        "id, slug, name, name_ko, category, price, sale_percent, always_on_sale, stock, is_published, is_coming_soon, sale_status, product_variants(id, color_name, option_name, is_active, display_order, stock)"
       )
       .order("created_at", { ascending: true });
 
@@ -231,6 +232,7 @@ export async function getAdminProducts(): Promise<AdminProduct[]> {
       category: (p.category as string | null) ?? null,
       price: Number(p.price),
       salePercent: p.sale_percent != null ? Number(p.sale_percent) : null,
+      alwaysOnSale: Boolean(p.always_on_sale),
       stock: Number(p.stock ?? 0),
       isPublished: Boolean(p.is_published),
       isComingSoon: Boolean(p.is_coming_soon),
@@ -363,6 +365,31 @@ export async function setProductSalePercent(
     if (error) {
       logSupabaseError("setProductSalePercent", error);
       return { error: "세일 할인율 변경에 실패했습니다." };
+    }
+    revalidatePath("/admin/products");
+    revalidatePath("/shop");
+    return {};
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "오류가 발생했습니다." };
+  }
+}
+
+// 상품별 '상시 세일' on/off. true면 전역 세일 토글과 무관하게 sale_percent가 상시 적용된다.
+// (전역 세일과 달리 쿠폰은 계속 사용 가능 — 067 참고). 할인율(sale_percent)이 없으면 켜도 효과 없음.
+export async function setProductAlwaysOnSale(
+  productId: string,
+  alwaysOnSale: boolean
+): Promise<{ error?: string }> {
+  try {
+    const supabase = createServerSideClient();
+    await requireAdmin(supabase);
+    const { error } = await supabase
+      .from("products")
+      .update({ always_on_sale: alwaysOnSale })
+      .eq("id", productId);
+    if (error) {
+      logSupabaseError("setProductAlwaysOnSale", error);
+      return { error: "상시 세일 설정 변경에 실패했습니다." };
     }
     revalidatePath("/admin/products");
     revalidatePath("/shop");
