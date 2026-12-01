@@ -2063,6 +2063,35 @@ export async function createPointCode(input: PointCodeInput): Promise<{ error?: 
   }
 }
 
+export interface PointCodeRedemption {
+  userId: string;
+  name: string | null;
+  email: string | null;
+  amount: number;
+  createdAt: string;
+}
+
+export async function getPointCodeRedemptions(codeId: string): Promise<PointCodeRedemption[]> {
+  try {
+    const supabase = createServerSideClient();
+    await requireAdmin(supabase);
+    const { data, error } = await supabase.rpc("admin_point_code_redemptions", { p_code_id: codeId });
+    if (error || !data) {
+      logSupabaseError("getPointCodeRedemptions", error);
+      return [];
+    }
+    return (data as Record<string, unknown>[]).map((r) => ({
+      userId: String(r.user_id),
+      name: r.name == null ? null : String(r.name),
+      email: r.email == null ? null : String(r.email),
+      amount: Number(r.amount),
+      createdAt: String(r.created_at),
+    }));
+  } catch {
+    return [];
+  }
+}
+
 export async function setPointCodeActive(id: string, isActive: boolean): Promise<{ error?: string }> {
   try {
     const supabase = createServerSideClient();

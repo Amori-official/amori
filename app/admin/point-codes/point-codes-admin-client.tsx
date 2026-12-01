@@ -5,13 +5,15 @@ import { useRouter } from "next/navigation";
 import {
   createPointCode,
   setPointCodeActive,
+  getPointCodeRedemptions,
   type AdminPointCode,
+  type PointCodeRedemption,
 } from "@/app/actions/admin";
 
-// 오늘 기준 +N년의 날짜(YYYY-MM-DD, KST 벽시계).
-function plusYears(years: number): string {
+// 오늘 기준 +N개월의 날짜(YYYY-MM-DD, KST 벽시계).
+function plusMonths(months: number): string {
   const now = new Date(Date.now() + 9 * 3600 * 1000);
-  now.setUTCFullYear(now.getUTCFullYear() + years);
+  now.setUTCMonth(now.getUTCMonth() + months);
   return now.toISOString().slice(0, 10);
 }
 
@@ -23,8 +25,27 @@ export default function PointCodesAdminClient({ initial }: { initial: AdminPoint
   const [code, setCode] = useState("");
   const [amount, setAmount] = useState("");
   const [label, setLabel] = useState("");
-  const [expiresAt, setExpiresAt] = useState(plusYears(1));
+  const [expiresAt, setExpiresAt] = useState(plusMonths(1));
   const [noExpiry, setNoExpiry] = useState(false);
+
+  // 코드별 등록자 명단(펼침). key=codeId.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [redemptions, setRedemptions] = useState<Record<string, PointCodeRedemption[]>>({});
+  const [loadingList, setLoadingList] = useState(false);
+
+  const toggleList = (codeId: string) => {
+    if (openId === codeId) {
+      setOpenId(null);
+      return;
+    }
+    setOpenId(codeId);
+    if (!redemptions[codeId]) {
+      setLoadingList(true);
+      getPointCodeRedemptions(codeId)
+        .then((rows) => setRedemptions((prev) => ({ ...prev, [codeId]: rows })))
+        .finally(() => setLoadingList(false));
+    }
+  };
 
   const submit = () => {
     setMsg(null);
@@ -152,41 +173,80 @@ export default function PointCodesAdminClient({ initial }: { initial: AdminPoint
             {initial.map((c) => {
               const expired = c.expiresAt != null && new Date(c.expiresAt) < new Date();
               return (
-                <li key={c.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[13px] tracking-widest bg-brand-gray-light px-2 py-0.5 font-medium">
-                        {c.code}
-                      </span>
-                      <span className="text-[13px] text-brand-black">
-                        {c.amount.toLocaleString("ko-KR")}P
-                      </span>
-                      {!c.isActive && (
-                        <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500">
-                          비활성
+                <li key={c.id} className="px-4 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[13px] tracking-widest bg-brand-gray-light px-2 py-0.5 font-medium">
+                          {c.code}
                         </span>
-                      )}
-                      {expired && (
-                        <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-red-50 text-red-500">
-                          기한 만료
+                        <span className="text-[13px] text-brand-black">
+                          {c.amount.toLocaleString("ko-KR")}P
                         </span>
+                        {!c.isActive && (
+                          <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500">
+                            비활성
+                          </span>
+                        )}
+                        {expired && (
+                          <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-red-50 text-red-500">
+                            기한 만료
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[12px] text-brand-gray-mid mt-1 tracking-wide">
+                        {c.label ? `${c.label} · ` : ""}
+                        등록 {c.redeemedCount.toLocaleString("ko-KR")}건 ·{" "}
+                        {c.expiresAt
+                          ? `~ ${new Date(c.expiresAt).toLocaleDateString("ko-KR")} 등록마감`
+                          : "등록 무기한"}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        onClick={() => toggleList(c.id)}
+                        disabled={c.redeemedCount === 0}
+                        className="h-8 px-3 border border-brand-border text-[12px] tracking-wide hover:border-brand-black disabled:opacity-40"
+                      >
+                        {openId === c.id ? "명단 닫기" : "등록자 보기"}
+                      </button>
+                      <button
+                        onClick={() => toggle(c)}
+                        disabled={pending}
+                        className="h-8 px-3 border border-brand-border text-[12px] tracking-wide hover:border-brand-black disabled:opacity-50"
+                      >
+                        {c.isActive ? "비활성화" : "활성화"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {openId === c.id && (
+                    <div className="mt-3 border-t border-brand-border pt-3">
+                      {loadingList && !redemptions[c.id] ? (
+                        <p className="text-[12px] text-brand-gray-mid">불러오는 중...</p>
+                      ) : (redemptions[c.id]?.length ?? 0) === 0 ? (
+                        <p className="text-[12px] text-brand-gray-mid">아직 등록한 회원이 없습니다.</p>
+                      ) : (
+                        <ul className="space-y-1.5">
+                          {redemptions[c.id].map((r) => (
+                            <li
+                              key={r.userId}
+                              className="flex items-center justify-between gap-3 text-[12px] tracking-wide"
+                            >
+                              <span className="min-w-0 truncate">
+                                <span className="text-brand-black">{r.name || "(이름없음)"}</span>
+                                {r.email && <span className="text-brand-gray-mid"> · {r.email}</span>}
+                              </span>
+                              <span className="shrink-0 text-brand-gray-mid">
+                                +{r.amount.toLocaleString("ko-KR")}P ·{" "}
+                                {new Date(r.createdAt).toLocaleDateString("ko-KR")}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
                       )}
                     </div>
-                    <p className="text-[12px] text-brand-gray-mid mt-1 tracking-wide">
-                      {c.label ? `${c.label} · ` : ""}
-                      등록 {c.redeemedCount.toLocaleString("ko-KR")}건 ·{" "}
-                      {c.expiresAt
-                        ? `~ ${new Date(c.expiresAt).toLocaleDateString("ko-KR")}`
-                        : "무기한"}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => toggle(c)}
-                    disabled={pending}
-                    className="shrink-0 h-8 px-3 border border-brand-border text-[12px] tracking-wide hover:border-brand-black disabled:opacity-50"
-                  >
-                    {c.isActive ? "비활성화" : "활성화"}
-                  </button>
+                  )}
                 </li>
               );
             })}
