@@ -1,5 +1,6 @@
 import { getMyPoints, getPointHistory } from "@/app/actions/account";
 import { pointTypeLabel } from "@/lib/points";
+import PointCodeForm from "./point-code-form";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,9 @@ export default async function PointsPage() {
           · 리뷰를 작성하면 500P가 적립됩니다.
         </p>
       </div>
+
+      {/* 포인트 코드 등록 */}
+      <PointCodeForm />
 
       {/* 내역 */}
       <p className="text-[13px] tracking-widest text-brand-gray-mid mb-3">적립·사용 내역</p>

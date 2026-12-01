@@ -1972,6 +1972,113 @@ export async function updateCoupon(id: string, input: CouponInput): Promise<{ er
   }
 }
 
+// ── 포인트 코드(이벤트 적립 코드) 관리 ──────────────────────
+export interface AdminPointCode {
+  id: string;
+  code: string;
+  amount: number;
+  label: string | null;
+  isActive: boolean;
+  expiresAt: string | null;
+  redeemedCount: number;
+  createdAt: string;
+}
+
+export interface PointCodeInput {
+  code: string;
+  amount: number;
+  label: string;
+  isActive: boolean;
+  expiresAt: string | null; // YYYY-MM-DD(해당일 끝) 또는 ISO. 비우면 무기한.
+}
+
+const POINT_CODE_REGEX = /^[A-Z0-9]{2,40}$/;
+
+export async function getAdminPointCodes(): Promise<AdminPointCode[]> {
+  if (!isSupabaseConfigured()) return [];
+  try {
+    const supabase = createServerSideClient();
+    await requireAdmin(supabase);
+
+    const { data, error } = await supabase
+      .from("point_codes")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (error || !data) {
+      logSupabaseError("getAdminPointCodes", error);
+      return [];
+    }
+
+    const result: AdminPointCode[] = [];
+    for (const c of data) {
+      const { count } = await supabase
+        .from("point_code_redemptions")
+        .select("*", { count: "exact", head: true })
+        .eq("code_id", c.id);
+      result.push({
+        id: String(c.id),
+        code: String(c.code),
+        amount: Number(c.amount),
+        label: c.label == null ? null : String(c.label),
+        isActive: Boolean(c.is_active),
+        expiresAt: c.expires_at ? String(c.expires_at) : null,
+        redeemedCount: count ?? 0,
+        createdAt: String(c.created_at),
+      });
+    }
+    return result;
+  } catch {
+    return [];
+  }
+}
+
+export async function createPointCode(input: PointCodeInput): Promise<{ error?: string }> {
+  try {
+    const supabase = createServerSideClient();
+    await requireAdmin(supabase);
+
+    const code = input.code.trim().toUpperCase();
+    if (!POINT_CODE_REGEX.test(code)) return { error: "코드는 영문 대문자·숫자 2~40자여야 합니다." };
+    if (!Number.isInteger(input.amount) || input.amount <= 0) return { error: "적립 포인트는 1 이상이어야 합니다." };
+    const expiresAt = toEndsAtISO(input.expiresAt);
+    if (expiresAt != null && Number.isNaN(new Date(expiresAt).getTime()))
+      return { error: "사용 기한이 올바르지 않습니다." };
+
+    const { error } = await supabase.from("point_codes").insert({
+      code,
+      amount: Math.round(input.amount),
+      label: input.label.trim() || null,
+      is_active: input.isActive,
+      expires_at: expiresAt,
+    });
+    if (error) {
+      logSupabaseError("createPointCode", error);
+      if (error.code === "23505") return { error: "이미 사용 중인 코드입니다." };
+      return { error: "코드 생성에 실패했습니다." };
+    }
+    revalidatePath("/admin/point-codes");
+    return {};
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "오류가 발생했습니다." };
+  }
+}
+
+export async function setPointCodeActive(id: string, isActive: boolean): Promise<{ error?: string }> {
+  try {
+    const supabase = createServerSideClient();
+    await requireAdmin(supabase);
+    const { error } = await supabase.from("point_codes").update({ is_active: isActive }).eq("id", id);
+    if (error) {
+      logSupabaseError("setPointCodeActive", error);
+      return { error: "변경에 실패했습니다." };
+    }
+    revalidatePath("/admin/point-codes");
+    return {};
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "오류가 발생했습니다." };
+  }
+}
+
 // ── 리뷰 관리 (Phase 2-A) ───────────────────────────────────
 export interface AdminReview {
   id: string;

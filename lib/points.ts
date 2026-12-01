@@ -14,6 +14,7 @@ const POINT_TYPE_LABEL: Record<string, string> = {
   spend_order: "주문 사용",
   refund_order: "주문 취소 복원",
   admin_adjust: "관리자 조정",
+  event_reward: "이벤트 적립",
 };
 
 export function pointTypeLabel(type: string, reason: string | null): string {

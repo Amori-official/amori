@@ -609,6 +609,40 @@ export async function redeemCouponByCode(
   }
 }
 
+// ── 포인트 코드 등록(이벤트 적립) ──────────────────────────
+export async function redeemPointCode(
+  code: string
+): Promise<{ error?: string; amount?: number }> {
+  if (!IS_CONFIGURED) return { error: "포인트 기능을 사용할 수 없습니다." };
+  try {
+    const { createServerSideClient } = await import("@/lib/supabase-server");
+    const supabase = createServerSideClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { error: "로그인 후 이용해주세요." };
+
+    const { data, error } = await supabase.rpc("redeem_point_code", { p_code: code });
+    if (error) {
+      const msg = error.message || "";
+      // RPC의 raise exception 메시지를 사용자에게 그대로 전달(한국어 안내 문구).
+      const known = [
+        "로그인 후 이용해주세요.",
+        "코드를 입력해주세요.",
+        "유효하지 않은 코드입니다.",
+        "사용 기한이 지난 코드입니다.",
+        "이미 등록한 코드입니다.",
+      ].find((k) => msg.includes(k));
+      return { error: known ?? "코드 등록에 실패했습니다." };
+    }
+    revalidatePath("/account/points");
+    const amount = (data as { amount?: number } | null)?.amount;
+    return { amount: amount ?? 0 };
+  } catch {
+    return { error: "코드 등록에 실패했습니다." };
+  }
+}
+
 export async function getUserCoupons(): Promise<UserCoupon[]> {
   if (!IS_CONFIGURED) return [];
 
