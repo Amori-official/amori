@@ -7,7 +7,7 @@ import { useUIStore } from "@/store/ui";
 import { useAuthStore } from "@/store/auth";
 import { useWishlistStore } from "@/store/wishlist";
 import { resolveVariant, isSplitAxisProduct } from "@/lib/resolve-variant";
-import type { Product } from "@/lib/types";
+import type { Product, ProductColor } from "@/lib/types";
 import { trackMeta, productContent } from "@/lib/meta-pixel";
 import { useSale } from "@/components/providers/sale-provider";
 import { effectivePrice } from "@/lib/site";
@@ -81,9 +81,13 @@ export default function CompProductInfo({ product, initialColor, giftBox, taglin
     : product.stock === 0;
   const isBlocked = isSplitAxis || isSoldOut;
 
-  const displayPrice = selectedSize
-    ? (product.sizes?.find((s) => s.name === selectedSize)?.price ?? product.price)
-    : product.price;
+  // 선택한 옵션(variant)에 개별 가격(price_override)이 있으면 그 가격을 우선 적용한다.
+  // (예: 핸드타월 '구버전' 옵션 5,400원). 없으면 사이즈가격 → 상품 기본가 순.
+  const displayPrice =
+    resolvedVariant?.priceOverride ??
+    (selectedSize
+      ? (product.sizes?.find((s) => s.name === selectedSize)?.price ?? product.price)
+      : product.price);
   const { active: saleActive, label: saleLabel } = useSale();
   // 상시 세일(alwaysOnSale) 상품은 전역 토글과 무관하게 세일가로 표시(쿠폰은 유지).
   const sale = effectivePrice(displayPrice, product.salePercent, saleActive || !!product.alwaysOnSale);
@@ -167,6 +171,39 @@ export default function CompProductInfo({ product, initialColor, giftBox, taglin
   };
 
   const stockInfo = stockLabel();
+
+  // 컬러칩을 정상/구버전 두 줄로 분리(이름에 '구버전' 포함 여부로 판정).
+  const isOldColor = (name: string) => name.includes("구버전");
+  const normalColors = product.colors?.filter((c) => !isOldColor(c.name)) ?? [];
+  const oldColors = product.colors?.filter((c) => isOldColor(c.name)) ?? [];
+  const renderColorChip = (c: ProductColor) => {
+    const so = isColorSoldOut(c.name);
+    return (
+      <button
+        key={c.name}
+        type="button"
+        disabled={so}
+        onClick={() => !so && setSelectedColor(c.name)}
+        aria-label={so ? `${c.name} 품절` : c.name}
+        aria-pressed={selectedColor === c.name}
+        title={so ? `${c.name} (품절)` : c.name}
+        className={`relative w-8 h-8 rounded-full border transition-all ${
+          so
+            ? "opacity-40 cursor-not-allowed border-brand-border"
+            : selectedColor === c.name
+              ? "border-brand-black ring-1 ring-brand-black ring-offset-2"
+              : "border-brand-border hover:border-brand-gray-mid"
+        }`}
+        style={{ backgroundColor: c.hex }}
+      >
+        {so && (
+          <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <span className="block w-[1.5px] h-9 bg-brand-gray-mid/80 rotate-45" />
+          </span>
+        )}
+      </button>
+    );
+  };
 
   return (
     <div id="product-info" className="flex flex-col gap-5 px-0 lg:px-12 py-4 lg:py-10">
@@ -318,42 +355,24 @@ export default function CompProductInfo({ product, initialColor, giftBox, taglin
         )}
       </button>
 
-      {/* 컬러 선택 */}
+      {/* 컬러 선택 — 정상 색상은 첫 줄, 구버전 색상은 둘째 줄로 분리 */}
       {product.colors && product.colors.length > 0 && (
         <div className="flex flex-col gap-2">
           <p className="text-[14px] tracking-widest text-brand-gray-mid">
             COLOR{selectedColor ? ` · ${selectedColor}` : ""}
           </p>
-          <div className="flex gap-2">
-            {product.colors.map((c) => {
-              const so = isColorSoldOut(c.name);
-              return (
-                <button
-                  key={c.name}
-                  type="button"
-                  disabled={so}
-                  onClick={() => !so && setSelectedColor(c.name)}
-                  aria-label={so ? `${c.name} 품절` : c.name}
-                  aria-pressed={selectedColor === c.name}
-                  title={so ? `${c.name} (품절)` : c.name}
-                  className={`relative w-8 h-8 rounded-full border transition-all ${
-                    so
-                      ? "opacity-40 cursor-not-allowed border-brand-border"
-                      : selectedColor === c.name
-                        ? "border-brand-black ring-1 ring-brand-black ring-offset-2"
-                        : "border-brand-border hover:border-brand-gray-mid"
-                  }`}
-                  style={{ backgroundColor: c.hex }}
-                >
-                  {so && (
-                    <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                      <span className="block w-[1.5px] h-9 bg-brand-gray-mid/80 rotate-45" />
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+          <div className="flex flex-wrap gap-2">{normalColors.map(renderColorChip)}</div>
+          {oldColors.length > 0 && (
+            <div className="flex flex-col gap-1.5 mt-1">
+              <p className="text-[12px] tracking-wide text-brand-gray-mid">
+                구버전{" "}
+                <span className="opacity-80">
+                  (리뉴얼 전의 손수건입니다. 자세한 내용은 상세페이지를 확인해주세요.)
+                </span>
+              </p>
+              <div className="flex flex-wrap gap-2">{oldColors.map(renderColorChip)}</div>
+            </div>
+          )}
         </div>
       )}
 

@@ -64,9 +64,13 @@ export const useCartStore = create<CartStore>()(
         const resolved = resolveVariant(product.variants, selectedColor, selectedSize);
         if (hasVariants && (!resolved || !resolved.isActive)) return;
 
-        const unitPrice = selectedSize
-          ? (product.sizes?.find((s) => s.name === selectedSize)?.price ?? product.price)
-          : product.price;
+        // 가격 우선순위: 선택 옵션(variant)의 개별가(price_override) → 사이즈가 → 상품 기본가.
+        // create_order RPC의 coalesce(price_override, product.price)와 동일하게 맞춘다.
+        const unitPrice =
+          resolved?.priceOverride ??
+          (selectedSize
+            ? (product.sizes?.find((s) => s.name === selectedSize)?.price ?? product.price)
+            : product.price);
         // variant_id는 항상 product.variants(실제 DB 목록)에서 조합을 매칭해 결정한다 — 추측 금지.
         const variantId = resolved?.id ?? null;
         set((state) => {
