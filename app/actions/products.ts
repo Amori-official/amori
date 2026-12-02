@@ -144,9 +144,11 @@ function mapRow(row: Record<string, unknown>): Product {
       detail.length > 0
         ? detail.map((d) => ({
             src: d.image_url,
+            // 크기 미지정(관리자 업로드 등)이면 0 대신 합리적 기본값을 줘 Next 이미지가
+            // 저화질로 깨지지 않게 한다(실제 비율은 className의 h-auto가 유지).
             alt: d.alt_text ?? "",
-            width: d.width ?? 0,
-            height: d.height ?? 0,
+            width: d.width ?? 1600,
+            height: d.height ?? 1600,
             ...(d.layout ? { layout: d.layout as NonNullable<Product["detailImages"]>[number]["layout"] } : {}),
           }))
         : undefined,
