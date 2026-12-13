@@ -25,11 +25,13 @@ interface VariantRow {
 
 interface ImageRow {
   role: string;
-  image_url: string;
+  image_url: string | null;
   alt_text: string | null;
   layout: string | null;
   width: number | null;
   height: number | null;
+  caption: string | null;
+  block_type: string | null;
   display_order: number;
 }
 
@@ -115,7 +117,7 @@ function mapRow(row: Record<string, unknown>): Product {
     price,
     salePercent,
     imageUrl: hero ? hero.image_url : null,
-    images: gallery.map((i) => i.image_url),
+    images: gallery.map((i) => i.image_url ?? ""),
     colors: colors.length > 0 ? colors : undefined,
     sizes: sizes.length > 0 ? sizes : undefined,
     variants: productVariants.length > 0 ? productVariants : undefined,
@@ -131,30 +133,32 @@ function mapRow(row: Record<string, unknown>): Product {
     renewalNotice: row.renewal_notice ? String(row.renewal_notice) : undefined,
     renewalImages:
       renewal.length > 0
-        ? renewal.map((i) => ({ src: i.image_url, alt: i.alt_text ?? "" }))
+        ? renewal.map((i) => ({ src: i.image_url ?? "", alt: i.alt_text ?? "" }))
         : undefined,
     tagline: row.tagline ? String(row.tagline) : undefined,
     features: Array.isArray(row.features) ? (row.features as Product["features"]) : undefined,
     brandStory: row.brand_story ? String(row.brand_story) : undefined,
-    storyImage: story ? story.image_url : undefined,
+    storyImage: story?.image_url ? story.image_url : undefined,
     storyImageAlt: story?.alt_text ? story.alt_text : undefined,
-    materialDetailImage: materialDetail ? materialDetail.image_url : undefined,
+    materialDetailImage: materialDetail?.image_url ? materialDetail.image_url : undefined,
     materialDetailImageAlt: materialDetail?.alt_text ? materialDetail.alt_text : undefined,
     detailImages:
       detail.length > 0
         ? detail.map((d) => ({
-            src: d.image_url,
+            src: d.image_url ?? "",
             // 크기 미지정(관리자 업로드 등)이면 0 대신 합리적 기본값을 줘 Next 이미지가
             // 저화질로 깨지지 않게 한다(실제 비율은 className의 h-auto가 유지).
             alt: d.alt_text ?? "",
             width: d.width ?? 1600,
             height: d.height ?? 1600,
+            blockType: (d.block_type === "text" ? "text" : "image") as "image" | "text",
             ...(d.layout ? { layout: d.layout as NonNullable<Product["detailImages"]>[number]["layout"] } : {}),
+            ...(d.caption ? { caption: d.caption } : {}),
           }))
         : undefined,
     colorSectionTitle: row.color_section_title ? String(row.color_section_title) : undefined,
     colorDescription: row.color_description ? String(row.color_description) : undefined,
-    colorSectionImage: colorSection ? colorSection.image_url : undefined,
+    colorSectionImage: colorSection?.image_url ? colorSection.image_url : undefined,
     colorSectionImageAlt: colorSection?.alt_text ? colorSection.alt_text : undefined,
     certificationNumber: row.certification_number ? String(row.certification_number) : undefined,
     certificationText: row.certification_text ? String(row.certification_text) : undefined,

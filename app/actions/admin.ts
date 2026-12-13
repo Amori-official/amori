@@ -1431,6 +1431,9 @@ export interface AdminProductImage {
   imageUrl: string;
   altText: string;
   displayOrder: number;
+  layout: string;
+  caption: string;
+  blockType: string;
 }
 export interface AdminProductDetail {
   id: string;
@@ -1523,6 +1526,9 @@ export async function getAdminProductDetail(id: string): Promise<AdminProductDet
           imageUrl: s(img.image_url),
           altText: s(img.alt_text),
           displayOrder: Number(img.display_order ?? 0),
+          layout: s(img.layout),
+          caption: s(img.caption),
+          blockType: s(img.block_type) || "image",
         })),
       variants: (Array.isArray(d.product_variants) ? (d.product_variants as Record<string, unknown>[]) : [])
         .slice()
@@ -1692,13 +1698,20 @@ export async function addProductImage(
   productId: string,
   role: string,
   imageUrl: string,
-  altText = ""
+  altText = "",
+  width?: number,
+  height?: number
 ): Promise<{ error?: string }> {
   try {
     const supabase = createServerSideClient();
     await requireAdmin(supabase);
     if (!IMAGE_ROLES.includes(role)) return { error: "잘못된 이미지 역할입니다." };
     if (!imageUrl.trim()) return { error: "이미지 URL이 비어 있습니다." };
+
+    const dims =
+      width && height && width > 0 && height > 0
+        ? { width: Math.round(width), height: Math.round(height) }
+        : {};
 
     if (SINGLE_ROLES.has(role)) {
       // 이미 있으면 교체(update), 없으면 삽입
@@ -1711,7 +1724,7 @@ export async function addProductImage(
       if (existing) {
         const { error } = await supabase
           .from("product_images")
-          .update({ image_url: imageUrl.trim(), alt_text: altText || null })
+          .update({ image_url: imageUrl.trim(), alt_text: altText || null, ...dims })
           .eq("id", existing.id);
         if (error) {
           logSupabaseError("addProductImage(update)", error);
@@ -1739,12 +1752,122 @@ export async function addProductImage(
       image_url: imageUrl.trim(),
       alt_text: altText || null,
       display_order: nextOrder,
+      block_type: "image",
+      ...dims,
     });
     if (error) {
       logSupabaseError("addProductImage(insert)", error);
       return { error: "이미지 추가에 실패했습니다." };
     }
     revalidatePath(`/admin/products/${productId}`);
+    revalidatePath("/shop");
+    return {};
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "오류가 발생했습니다." };
+  }
+}
+
+// 상세(role='detail') 전용 — 배치(layout)/캡션 수정
+const DETAIL_LAYOUTS = ["full", "grid", "left", "right"];
+export async function updateDetailImageMeta(
+  id: string,
+  patch: { layout?: string; caption?: string }
+): Promise<{ error?: string }> {
+  try {
+    const supabase = createServerSideClient();
+    await requireAdmin(supabase);
+    const update: Record<string, unknown> = {};
+    if (patch.layout !== undefined) {
+      if (patch.layout && !DETAIL_LAYOUTS.includes(patch.layout)) return { error: "잘못된 배치 값입니다." };
+      update.layout = patch.layout || null;
+    }
+    if (patch.caption !== undefined) {
+      update.caption = patch.caption.trim() || null;
+    }
+    if (Object.keys(update).length === 0) return {};
+    const { error } = await supabase.from("product_images").update(update).eq("id", id);
+    if (error) {
+      logSupabaseError("updateDetailImageMeta", error);
+      return { error: "저장에 실패했습니다." };
+    }
+    revalidatePath("/shop");
+    return {};
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "오류가 발생했습니다." };
+  }
+}
+
+// 상세 텍스트 블록 추가 (이미지 없이 설명 문단)
+export async function addDetailTextBlock(
+  productId: string,
+  caption = "새 텍스트 블록"
+): Promise<{ error?: string }> {
+  try {
+    const supabase = createServerSideClient();
+    await requireAdmin(supabase);
+    const { data: rows } = await supabase
+      .from("product_images")
+      .select("display_order")
+      .eq("product_id", productId)
+      .eq("role", "detail")
+      .order("display_order", { ascending: false })
+      .limit(1);
+    const nextOrder = rows && rows[0] ? Number(rows[0].display_order) + 1 : 0;
+    const { error } = await supabase.from("product_images").insert({
+      product_id: productId,
+      role: "detail",
+      block_type: "text",
+      caption: caption.trim() || "새 텍스트 블록",
+      display_order: nextOrder,
+    });
+    if (error) {
+      logSupabaseError("addDetailTextBlock", error);
+      return { error: "텍스트 블록 추가에 실패했습니다." };
+    }
+    revalidatePath(`/admin/products/${productId}`);
+    revalidatePath("/shop");
+    return {};
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "오류가 발생했습니다." };
+  }
+}
+
+// 상세 블록 순서 이동 — 같은 상품의 role='detail' 내에서 이웃과 display_order 교환
+export async function moveDetailImage(id: string, direction: "up" | "down"): Promise<{ error?: string }> {
+  try {
+    const supabase = createServerSideClient();
+    await requireAdmin(supabase);
+    const { data: cur } = await supabase
+      .from("product_images")
+      .select("id, product_id, display_order")
+      .eq("id", id)
+      .maybeSingle();
+    if (!cur) return { error: "항목을 찾을 수 없습니다." };
+
+    const { data: siblings } = await supabase
+      .from("product_images")
+      .select("id, display_order")
+      .eq("product_id", cur.product_id)
+      .eq("role", "detail")
+      .order("display_order", { ascending: true });
+    if (!siblings || siblings.length < 2) return {};
+
+    const idx = siblings.findIndex((r) => r.id === id);
+    const swapIdx = direction === "up" ? idx - 1 : idx + 1;
+    if (swapIdx < 0 || swapIdx >= siblings.length) return {}; // 경계
+
+    const a = siblings[idx];
+    const b = siblings[swapIdx];
+    // display_order가 같을 수 있으므로 인덱스 기반으로 재배열 대신 두 행만 교환.
+    await supabase.from("product_images").update({ display_order: b.display_order }).eq("id", a.id);
+    await supabase.from("product_images").update({ display_order: a.display_order }).eq("id", b.id);
+    // 동률 방지를 위해 교환 후에도 같으면 전체 정규화
+    if (a.display_order === b.display_order) {
+      for (let i = 0; i < siblings.length; i++) {
+        await supabase.from("product_images").update({ display_order: i }).eq("id", siblings[i].id);
+      }
+    }
+    revalidatePath(`/admin/products/${cur.product_id}`);
     revalidatePath("/shop");
     return {};
   } catch (e) {

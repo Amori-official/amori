@@ -14,18 +14,26 @@ interface Props {
 }
 
 type DetailImage = NonNullable<Product["detailImages"]>[number];
-type DetailRow = { type: "full" | "left" | "right" | "grid"; items: DetailImage[] };
+type DetailRow = { type: "full" | "left" | "right" | "grid" | "text"; items: DetailImage[] };
 
-// 연속된 "grid" 항목은 2단으로 짝지어 묶고, 나머지는 각자 한 행을 차지한다.
+const isText = (b: DetailImage) => b.blockType === "text";
+
+// 텍스트 블록은 각자 한 행. 연속된 "grid" 이미지는 2단으로 짝지어 묶고,
+// 나머지 이미지는 각자 한 행을 차지한다.
 function groupDetailImages(images: DetailImage[]): DetailRow[] {
   const rows: DetailRow[] = [];
   let i = 0;
   while (i < images.length) {
     const img = images[i];
+    if (isText(img)) {
+      rows.push({ type: "text", items: [img] });
+      i += 1;
+      continue;
+    }
     const layout = img.layout ?? "full";
     if (layout === "grid") {
       const next = images[i + 1];
-      if (next && (next.layout ?? "full") === "grid") {
+      if (next && !isText(next) && (next.layout ?? "full") === "grid") {
         rows.push({ type: "grid", items: [img, next] });
         i += 2;
         continue;
@@ -43,6 +51,27 @@ function groupDetailImages(images: DetailImage[]): DetailRow[] {
 const PRE_PURCHASE_NOTES = `· 모니터·조명 환경에 따라 실제 컬러와 다소 차이가 있을 수 있습니다.\n· 사이즈는 실측 기준이며, 측정 방법에 따라 1~2cm의 오차가 있을 수 있습니다.`;
 
 const sectionTitle = "text-base font-bold tracking-[0.25em] text-brand-black uppercase mb-8";
+
+// 상세 이미지 1장 — 크기(width/height)가 있으면 next/image로 최적화, 없으면 네이티브 img로 안전 렌더.
+function DetailImg({ img, sizes }: { img: DetailImage; sizes: string }) {
+  if (img.width > 0 && img.height > 0) {
+    return (
+      <Image src={img.src} alt={img.alt} width={img.width} height={img.height} className="w-full h-auto" sizes={sizes} />
+    );
+  }
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={img.src} alt={img.alt} className="w-full h-auto" loading="lazy" />;
+}
+
+// 이미지 밑 캡션
+function DetailCaption({ text }: { text?: string }) {
+  if (!text) return null;
+  return (
+    <p className="mt-2.5 text-[12px] sm:text-[13px] tracking-wide text-brand-gray-mid whitespace-pre-line leading-relaxed">
+      {text}
+    </p>
+  );
+}
 
 // GAUZE BIB의 상세페이지 레이아웃을 상품 데이터 기반으로 일반화한 공통 섹션 모음.
 // 각 섹션은 해당 데이터가 없으면 렌더링되지 않는다 — 빈 영역이나 안내 문구를 고객 화면에 노출하지 않기 위함.
@@ -178,19 +207,26 @@ export default function ProductDetailSections({ product, reviews, relatedProduct
           <p className={sectionTitle}>Details</p>
           <div className="flex flex-col gap-6 lg:gap-10">
             {groupDetailImages(product.detailImages).map((row, i) => {
+              if (row.type === "text") {
+                return (
+                  <p
+                    key={i}
+                    className="max-w-2xl mx-auto text-center text-[14px] sm:text-[15px] tracking-wide leading-loose text-brand-black whitespace-pre-line py-6 sm:py-10"
+                  >
+                    {row.items[0].caption}
+                  </p>
+                );
+              }
+
               if (row.type === "grid") {
                 return (
                   <div key={i} className="grid grid-cols-2 gap-4 sm:gap-6">
                     {row.items.map((img) => (
-                      <div key={img.src} className="relative w-full bg-brand-gray-light">
-                        <Image
-                          src={img.src}
-                          alt={img.alt}
-                          width={img.width}
-                          height={img.height}
-                          className="w-full h-auto"
-                          sizes="(min-width: 1024px) 40vw, 50vw"
-                        />
+                      <div key={img.src}>
+                        <div className="relative w-full bg-brand-gray-light">
+                          <DetailImg img={img} sizes="(min-width: 1024px) 40vw, 50vw" />
+                        </div>
+                        <DetailCaption text={img.caption} />
                       </div>
                     ))}
                   </div>
@@ -201,31 +237,23 @@ export default function ProductDetailSections({ product, reviews, relatedProduct
 
               if (row.type === "left" || row.type === "right") {
                 return (
-                  <div key={i} className={`flex ${row.type === "right" ? "justify-end" : "justify-start"}`}>
-                    <div className="relative w-full sm:w-[68%] lg:w-[60%] bg-brand-gray-light">
-                      <Image
-                        src={img.src}
-                        alt={img.alt}
-                        width={img.width}
-                        height={img.height}
-                        className="w-full h-auto"
-                        sizes="(min-width: 1024px) 60vw, 68vw"
-                      />
+                  <div key={i} className={`flex flex-col ${row.type === "right" ? "items-end" : "items-start"}`}>
+                    <div className="w-full sm:w-[68%] lg:w-[60%]">
+                      <div className="relative w-full bg-brand-gray-light">
+                        <DetailImg img={img} sizes="(min-width: 1024px) 60vw, 68vw" />
+                      </div>
+                      <DetailCaption text={img.caption} />
                     </div>
                   </div>
                 );
               }
 
               return (
-                <div key={i} className="relative w-full bg-brand-gray-light">
-                  <Image
-                    src={img.src}
-                    alt={img.alt}
-                    width={img.width}
-                    height={img.height}
-                    className="w-full h-auto"
-                    sizes="100vw"
-                  />
+                <div key={i}>
+                  <div className="relative w-full bg-brand-gray-light">
+                    <DetailImg img={img} sizes="100vw" />
+                  </div>
+                  <DetailCaption text={img.caption} />
                 </div>
               );
             })}

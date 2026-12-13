@@ -11,6 +11,9 @@ import {
   deleteVariant,
   addProductImage,
   deleteProductImage,
+  updateDetailImageMeta,
+  addDetailTextBlock,
+  moveDetailImage,
   type AdminProductDetail,
   type ProductUpdateInput,
   type AdminVariantDetail,
@@ -338,7 +341,7 @@ function VariantFields({ value, onChange }: { value: VariantInput; onChange: (v:
       <Mini label="옵션 이미지 (URL 또는 업로드)">
         <div className="flex items-center gap-1.5">
           <Input value={value.imageUrl} onChange={(x) => u({ imageUrl: x })} />
-          <UploadButton label="업로드" onUploaded={(urls) => urls[0] && u({ imageUrl: urls[0] })} />
+          <UploadButton label="업로드" onUploaded={(items) => items[0] && u({ imageUrl: items[0].url })} />
         </div>
       </Mini>
       <Mini label="판매">
@@ -423,12 +426,26 @@ function Textarea({
 }
 
 // 파일 업로드 버튼 (Supabase Storage)
+type UploadedImage = { url: string; width?: number; height?: number };
+
+// File에서 자연 크기(px)를 읽는다 — 실패해도 업로드는 진행(크기 없이 저장).
+async function readImageSize(file: File): Promise<{ width: number; height: number } | undefined> {
+  try {
+    const bmp = await createImageBitmap(file);
+    const size = { width: bmp.width, height: bmp.height };
+    bmp.close?.();
+    return size;
+  } catch {
+    return undefined;
+  }
+}
+
 function UploadButton({
   onUploaded,
   label = "이미지 업로드",
   multiple = false,
 }: {
-  onUploaded: (urls: string[]) => void;
+  onUploaded: (items: UploadedImage[]) => void;
   label?: string;
   multiple?: boolean;
 }) {
@@ -440,18 +457,19 @@ function UploadButton({
     if (!files || files.length === 0) return;
     setBusy(true);
     setErr(null);
-    const urls: string[] = [];
+    const items: UploadedImage[] = [];
     for (const file of Array.from(files)) {
+      const size = await readImageSize(file);
       const res = await uploadProductImage(file);
       if (res.error) {
         setErr(res.error);
         break;
       }
-      if (res.url) urls.push(res.url);
+      if (res.url) items.push({ url: res.url, ...(size ?? {}) });
     }
     setBusy(false);
     if (ref.current) ref.current.value = "";
-    if (urls.length) onUploaded(urls);
+    if (items.length) onUploaded(items);
   };
 
   return (
@@ -517,6 +535,21 @@ function ProductImagesManager({
       <div className="space-y-4">
         {IMAGE_ROLE_META.map((meta) => {
           const imgs = images.filter((i) => i.role === meta.role);
+
+          // 상세(본문)는 배치·캡션·순서·텍스트 블록을 편집하는 전용 UI
+          if (meta.role === "detail") {
+            return (
+              <DetailBlocksEditor
+                key={meta.role}
+                productId={productId}
+                label={meta.label}
+                blocks={imgs}
+                pending={pending}
+                run={run}
+              />
+            );
+          }
+
           return (
             <div key={meta.role} className="border border-brand-border p-3">
               <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
@@ -526,11 +559,11 @@ function ProductImagesManager({
                 <UploadButton
                   label={imgs.length && meta.single ? "교체 업로드" : "업로드"}
                   multiple={!meta.single}
-                  onUploaded={(urls) =>
+                  onUploaded={(items) =>
                     run(async () => {
                       let last: { error?: string } = {};
-                      for (const u of urls) {
-                        last = await addProductImage(productId, meta.role, u);
+                      for (const it of items) {
+                        last = await addProductImage(productId, meta.role, it.url, "", it.width, it.height);
                         if (last.error) break;
                       }
                       return last;
@@ -565,6 +598,191 @@ function ProductImagesManager({
         })}
       </div>
     </Section>
+  );
+}
+
+// ── 상세(본문) 블록 편집기 — 배치(full/left/right/grid) + 캡션 + 순서 + 텍스트 블록 ──
+const DETAIL_LAYOUT_OPTIONS: { value: string; label: string }[] = [
+  { value: "full", label: "전체폭 (큰 사진)" },
+  { value: "left", label: "왼쪽 (60%)" },
+  { value: "right", label: "오른쪽 (60%)" },
+  { value: "grid", label: "2단 그리드 (옆 사진과 짝)" },
+];
+
+function DetailBlocksEditor({
+  productId,
+  label,
+  blocks,
+  pending,
+  run,
+}: {
+  productId: string;
+  label: string;
+  blocks: AdminProductImage[];
+  pending: boolean;
+  run: (fn: () => Promise<{ error?: string }>) => void;
+}) {
+  return (
+    <div className="border border-brand-border p-3">
+      <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
+        <p className="text-[13px] tracking-wide">
+          {label} <span className="text-brand-gray-mid">· {blocks.length}개 블록</span>
+        </p>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => run(() => addDetailTextBlock(productId))}
+            className="px-3 h-9 border border-brand-border text-[12px] tracking-widest hover:bg-brand-gray-light transition-colors disabled:opacity-50"
+          >
+            + 텍스트 블록
+          </button>
+          <UploadButton
+            label="사진 업로드"
+            multiple
+            onUploaded={(items) =>
+              run(async () => {
+                let last: { error?: string } = {};
+                for (const it of items) {
+                  last = await addProductImage(productId, "detail", it.url, "", it.width, it.height);
+                  if (last.error) break;
+                }
+                return last;
+              })
+            }
+          />
+        </div>
+      </div>
+      <p className="text-[12px] text-brand-gray-mid mb-3">
+        위에서 아래로 보이는 순서예요. <b>배치</b>로 큰 사진·좌우·2단 그리드를 고르고, <b>캡션</b>은 사진 밑 설명,
+        <b> 텍스트 블록</b>은 사진 사이 문단이에요. <b>2단 그리드</b>는 연달아 둔 그리드 사진 두 장이 한 줄에 나란히 묶여요.
+      </p>
+      {blocks.length > 0 ? (
+        <ul className="space-y-2">
+          {blocks.map((b, i) => (
+            <DetailBlockRow
+              key={b.id}
+              block={b}
+              index={i}
+              total={blocks.length}
+              pending={pending}
+              run={run}
+            />
+          ))}
+        </ul>
+      ) : (
+        <p className="text-[12px] text-brand-gray-mid">없음 — 사진을 업로드하거나 텍스트 블록을 추가하세요.</p>
+      )}
+    </div>
+  );
+}
+
+function DetailBlockRow({
+  block,
+  index,
+  total,
+  pending,
+  run,
+}: {
+  block: AdminProductImage;
+  index: number;
+  total: number;
+  pending: boolean;
+  run: (fn: () => Promise<{ error?: string }>) => void;
+}) {
+  const [caption, setCaption] = useState(block.caption ?? "");
+  const isText = block.blockType === "text";
+  const saveCaption = () => {
+    if ((caption.trim() || "") !== (block.caption ?? "")) {
+      run(() => updateDetailImageMeta(block.id, { caption }));
+    }
+  };
+
+  return (
+    <li className="border border-brand-border p-2.5 flex gap-3">
+      {/* 순서 */}
+      <div className="flex flex-col items-center gap-1 pt-1">
+        <span className="text-[11px] text-brand-gray-mid">{index + 1}</span>
+        <button
+          type="button"
+          disabled={pending || index === 0}
+          onClick={() => run(() => moveDetailImage(block.id, "up"))}
+          className="w-6 h-6 border border-brand-border text-[12px] hover:bg-brand-gray-light disabled:opacity-30"
+          aria-label="위로"
+        >
+          ↑
+        </button>
+        <button
+          type="button"
+          disabled={pending || index === total - 1}
+          onClick={() => run(() => moveDetailImage(block.id, "down"))}
+          className="w-6 h-6 border border-brand-border text-[12px] hover:bg-brand-gray-light disabled:opacity-30"
+          aria-label="아래로"
+        >
+          ↓
+        </button>
+      </div>
+
+      {/* 썸네일 / 텍스트 배지 */}
+      <div className="w-20 shrink-0">
+        {isText ? (
+          <div className="w-20 h-20 bg-brand-gray-light border border-brand-border flex items-center justify-center text-[11px] tracking-widest text-brand-gray-mid">
+            텍스트
+          </div>
+        ) : (
+          <div className="w-20 h-20 bg-brand-gray-light border border-brand-border overflow-hidden">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={block.imageUrl} alt="" className="w-full h-full object-cover" />
+          </div>
+        )}
+      </div>
+
+      {/* 설정 */}
+      <div className="flex-1 min-w-0 space-y-2">
+        {!isText && (
+          <div>
+            <label className="text-[11px] tracking-wide text-brand-gray-mid">배치</label>
+            <select
+              defaultValue={block.layout || "full"}
+              disabled={pending}
+              onChange={(e) => run(() => updateDetailImageMeta(block.id, { layout: e.target.value }))}
+              className="w-full h-9 border border-brand-border px-2 text-sm bg-white focus:outline-none focus:border-brand-black"
+            >
+              {DETAIL_LAYOUT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        <div>
+          <label className="text-[11px] tracking-wide text-brand-gray-mid">
+            {isText ? "텍스트 내용" : "캡션 (사진 밑 설명 · 선택)"}
+          </label>
+          <textarea
+            value={caption}
+            rows={isText ? 3 : 2}
+            disabled={pending}
+            onChange={(e) => setCaption(e.target.value)}
+            onBlur={saveCaption}
+            placeholder={isText ? "사진 사이에 넣을 설명 문구" : "비워도 됩니다"}
+            className="w-full border border-brand-border p-2 text-sm resize-y focus:outline-none focus:border-brand-black"
+          />
+          <span className="text-[11px] text-brand-gray-mid">입력 후 칸 밖을 클릭하면 저장돼요.</span>
+        </div>
+      </div>
+
+      {/* 삭제 */}
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => run(() => deleteProductImage(block.id))}
+        className="self-start text-[11px] text-red-500 underline disabled:opacity-50"
+      >
+        삭제
+      </button>
+    </li>
   );
 }
 

@@ -64,14 +64,17 @@ export interface Product {
   /** 원단/대표 확대 이미지 (전체 폭 배너) */
   materialDetailImage?: string;
   materialDetailImageAlt?: string;
-  /** Details 섹션에 세로로 나열할 이미지 목록 */
-  /** layout 미지정 시 "full"(전체 폭)로 렌더링. "grid"는 연속된 두 장이 함께 2단으로 묶임 */
+  /** Details 섹션 블록 목록 (이미지 + 중간 텍스트). display_order 순. */
+  /** blockType "image": layout(full/left/right/grid)로 배치. "grid"는 연속 두 장이 2단으로 묶임.
+   *  blockType "text": 이미지 없이 caption을 설명 문단으로 렌더링. */
   detailImages?: {
     src: string;
     alt: string;
     width: number;
     height: number;
     layout?: "full" | "grid" | "left" | "right";
+    caption?: string;
+    blockType?: "image" | "text";
   }[];
   /** 컬러 소개 섹션 (예: "7 Colors") */
   colorSectionTitle?: string;
