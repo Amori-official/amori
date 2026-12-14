@@ -27,25 +27,34 @@ export default async function ShopPage({
   // 전체 게시 상품을 먼저 불러와 "상품이 있는 카테고리"만 탭에 노출한다
   // (빈 카테고리 숨김 — 카드사 심사 요구사항).
   const [everything, site] = await Promise.all([getProducts({ sort }), getSiteSettings()]);
-  const availableCategories = Array.from(
-    new Set(everything.map((p) => p.category).filter((c): c is string => !!c))
-  );
-
-  // SALE 탭 대상: 세컨드/클리어런스(blackfriday) + 세일 기간에 할인율이 걸린 상품.
+  // SALE 탭 대상: 세컨드/클리어런스(상시 세일) + 세일 기간에 할인율이 걸린 상품.
   // 클리어런스 상품은 옵션가가 이미 세일가라 slug로 지정(이름/slug 바뀌면 여기 갱신).
-  const CLEARANCE_SLUGS = ["blackfriday", "second"];
+  const CLEARANCE_SLUGS = ["blackfriday", "second", "special"];
   const saleActive = isSaleActive(site);
+  // 상시 클리어런스(세컨드/B급 등): All·일반 카테고리에서 숨기고 SALE 탭에만 노출.
+  const isClearance = (p: Product) => CLEARANCE_SLUGS.includes(p.slug);
+  // SALE 탭에 담길 상품: 클리어런스 + (세일 기간) 할인 상품.
   const isOnSale = (p: Product) =>
-    CLEARANCE_SLUGS.includes(p.slug) ||
-    (saleActive && p.salePercent != null && p.salePercent > 0);
+    isClearance(p) || (saleActive && p.salePercent != null && p.salePercent > 0);
   const hasSale = everything.some(isOnSale);
+
+  // 상품이 있는 카테고리만 탭에 노출(빈 카테고리 숨김 — 카드사 심사 요구).
+  // 클리어런스 전용 상품은 제외해, 세컨드만 있는 카테고리 탭이 생기지 않게 한다.
+  const availableCategories = Array.from(
+    new Set(
+      everything
+        .filter((p) => !isClearance(p))
+        .map((p) => p.category)
+        .filter((c): c is string => !!c)
+    )
+  );
 
   const inCategory =
     category === "sale"
       ? everything.filter(isOnSale)
       : category && category !== "all"
-        ? everything.filter((p) => p.category === category)
-        : everything;
+        ? everything.filter((p) => p.category === category && !isClearance(p))
+        : everything.filter((p) => !isClearance(p));
   // 출시예정(coming soon) 상품을 목록 맨 앞에 배치하고, 그 뒤로 일반 상품.
   const soon = inCategory.filter((p) => p.isComingSoon);
   const main = inCategory.filter((p) => !p.isComingSoon);
